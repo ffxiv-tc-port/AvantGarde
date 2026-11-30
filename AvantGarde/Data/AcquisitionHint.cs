@@ -4,7 +4,6 @@ using System.Linq;
 using Lumina.Excel.Sheets;
 
 using AvantGarde.Ipc;
-using AvantGarde.Utils;
 
 namespace AvantGarde.Data;
 
@@ -42,8 +41,7 @@ public readonly struct AcquisitionHint
     /// 商店名稱（例如「雜貨商人」「詩學神典石交換」）。查不到時為 <see langword="null"/>。
     /// </summary>
     /// <remarks>
-    /// 📌 只有新的 <c>GetItemVendorsWorld</c> 端點給得出來；落回舊端點時一律是
-    /// <see langword="null"/>。<b>可能含換行</b>（ItemVendorLocation 會把上層選單名和
+    /// <b>可能含換行</b>（ItemVendorLocation 會把上層選單名和
     /// 店名疊成兩行），所以只放 tooltip，不要放在列上。
     /// </remarks>
     public string? ShopName { get; init; }
@@ -67,7 +65,7 @@ public readonly struct AcquisitionHint
     public float MapY { get; init; }
 
     /// <summary>
-    /// 地圖座標有沒有成功反解成世界座標。<b>false 時「前往」必須整個藏起來</b>——
+    /// 有沒有世界座標。<b>false 時「前往」必須整個藏起來</b>——
     /// 拿一個算不出來的 0 去叫 Lifestream 跑，會把人送到地圖角落。
     /// </summary>
     public bool HasWorldPosition { get; init; }
@@ -107,9 +105,6 @@ public static class AcquisitionHints
     private static bool _ivlAvailable;
     private static bool _lifestreamAvailable;
 
-    /// <summary>上一輪 <see cref="Prefetch"/> 有沒有真的用到新端點（只拿來寫診斷）。</summary>
-    private static bool _usedWorldEndpoint;
-
     /// <summary>上一次 <see cref="Prefetch"/> 當下 ItemVendorLocation 在不在。</summary>
     public static bool IvlAvailable => _ivlAvailable;
 
@@ -127,18 +122,23 @@ public static class AcquisitionHints
         // ⚠️ 必須每輪重探：使用者可能在兩次開窗之間更新或重載 ItemVendorLocation，
         //    沿用上一輪的結論會讓新端點永遠不被採用，而且完全看不出原因。
         ItemVendorLocationIpc.ResetEndpointProbe();
-        _usedWorldEndpoint = false;
 
         if (!_ivlAvailable) return;
 
         var stopwatch = Stopwatch.StartNew();
-        int vendor = 0, market = 0, unknown = 0;
+        int vendor = 0, market = 0, unknown = 0, unanswered = 0;
 
         foreach (var item in items)
         {
             if (Cache.ContainsKey(item.RowId)) continue;
 
-            var hint = Resolve(item);
+            // 問不到的不寫快取：列上照樣是「?」，下次開窗再問。
+            if (Resolve(item) is not { } hint)
+            {
+                unanswered++;
+                continue;
+            }
+
             Cache[item.RowId] = hint;
 
             switch (hint.Kind)
@@ -152,12 +152,11 @@ public static class AcquisitionHints
         stopwatch.Stop();
 
         var resolved = vendor + market + unknown;
-        if (resolved > 0)
+        if (resolved + unanswered > 0)
         {
             Service.PluginLog.Information(
                 $"[AvantGarde] 取得方式查詢：新解析 {resolved} 件（NPC {vendor}／市場 {market}／未知 {unknown}），" +
-                $"清單共 {items.Count} 件、快取累計 {Cache.Count} 件，耗時 {stopwatch.Elapsed.TotalMilliseconds:F1} ms，" +
-                $"來源＝{(_usedWorldEndpoint ? "GetItemVendorsWorld（世界座標，精確）" : "GetItemVendors（地圖座標反解）")}。");
+                $"問不到 {unanswered} 件，清單共 {items.Count} 件、快取累計 {Cache.Count} 件，耗時 {stopwatch.Elapsed.TotalMilliseconds:F1} ms。");
         }
     }
 
@@ -172,46 +171,24 @@ public static class AcquisitionHints
             : new AcquisitionHint { Kind = AcquisitionHintKind.Unknown };
     }
 
-    private static AcquisitionHint Resolve(Item item)
+    /// <returns><see langword="null"/>＝ItemVendorLocation 問不到（端點不在、型別對不上或擲例外）。</returns>
+    private static AcquisitionHint? Resolve(Item item)
     {
+        if (!ItemVendorLocationIpc.TryGetVendorsWorld(item.RowId, out var worldVendors))
+            return null;
+
         var onMarket = IsOnMarketBoard(item);
-
-        // 🔑 新端點優先。它直接給世界座標（ItemVendorLocation 從 LGB 讀來的原始值），
-        //    我們這邊完全不必反解地圖座標 ⇒ 一個區域有好幾張圖時不會偏掉。
-        //    回 true 代表對方回答了，答案是「沒有商人」時也算回答過，不可以再退去問舊端點。
-        if (ItemVendorLocationIpc.TryGetVendorsWorld(item.RowId, out var worldVendors))
-        {
-            _usedWorldEndpoint = true;
-
-            return worldVendors.Count > 0
-                ? ResolveVendorWorld(worldVendors, onMarket)
-                : new AcquisitionHint
-                {
-                    Kind = onMarket ? AcquisitionHintKind.Market : AcquisitionHintKind.Unknown,
-                };
-        }
-
-        // 退路：對方版本較舊，沒有新端點。座標只能自己從地圖座標反解回世界座標。
-        // filterNoLocation: false ⇒ 連「知道是誰賣的、但不知道他站哪」的也拿回來，
-        // 這樣至少還能在列上寫出商人名字，而不是整件退成「未知」。
-        if (ItemVendorLocationIpc.TryGetSource(item.RowId, out var vendors, filterNoLocation: false) && vendors.Count > 0)
-            return ResolveVendor(vendors, onMarket);
-
-        return new AcquisitionHint
-        {
-            Kind = onMarket ? AcquisitionHintKind.Market : AcquisitionHintKind.Unknown,
-        };
+        return worldVendors.Count > 0
+            ? ResolveVendorWorld(worldVendors, onMarket)
+            : new AcquisitionHint
+            {
+                Kind = onMarket ? AcquisitionHintKind.Market : AcquisitionHintKind.Unknown,
+            };
     }
 
     /// <summary>
     /// 新端點（<c>GetItemVendorsWorld</c>）的結果 → 一列要顯示的東西。
     /// </summary>
-    /// <remarks>
-    /// 🔑 與 <see cref="ResolveVendor"/> 最大的差別是<b>世界座標不必反解</b>：
-    /// ItemVendorLocation 手上本來就有 LGB 讀出來的原始 X/Z，直接送給 Lifestream 即可。
-    /// 舊路徑是拿地圖座標去套 <c>TerritoryType.Map</c> 的 SizeFactor/Offset 反算，
-    /// 碰到一個區域好幾張圖的地方會落在偏掉的位置而且不報錯。
-    /// </remarks>
     private static AcquisitionHint ResolveVendorWorld(List<VendorLocationInfo> vendors, bool onMarket)
     {
         // 🔴 回傳順序沒有保證。不固定挑選規則的話，同一件道具每次開視窗可能顯示不同的商人，
@@ -245,54 +222,6 @@ public static class AcquisitionHints
             HasWorldPosition = hasLocation,
             WorldX = best.WorldX,
             WorldZ = best.WorldZ,
-            AlsoOnMarket = onMarket,
-        };
-    }
-
-    private static AcquisitionHint ResolveVendor(
-        HashSet<(uint npcId, uint territory, (float x, float y))> vendors, bool onMarket)
-    {
-        // 🔴 HashSet 的列舉順序沒有保證。不排序的話同一件道具每次開視窗可能顯示不同的商人，
-        //    使用者會以為資料在跳。固定挑「有位置的、npcId 最小的那一個」。
-        var located = vendors.Where(v => v.territory != 0).OrderBy(v => v.npcId).ToList();
-        var hasLocation = located.Count > 0;
-        var best = hasLocation ? located[0] : vendors.OrderBy(v => v.npcId).First();
-
-        string? placeName = null;
-        float worldX = 0f, worldZ = 0f;
-        var hasWorld = false;
-
-        if (hasLocation)
-        {
-            var territory = Service.DalamudDataManager.GetExcelSheet<TerritoryType>()!.GetRowOrDefault(best.territory);
-            if (territory is not null)
-            {
-                placeName = territory.Value.PlaceName.ValueNullable?.Name.ExtractText();
-
-                var map = territory.Value.Map.ValueNullable;
-                if (map is not null)
-                    hasWorld = MapCoords.TryMapToWorld(map.Value, best.Item3.x, best.Item3.y, out worldX, out worldZ);
-            }
-        }
-
-        var vendorName = ResolveNpcName(best.npcId);
-
-        return new AcquisitionHint
-        {
-            Kind = AcquisitionHintKind.Vendor,
-            VendorName = string.IsNullOrWhiteSpace(vendorName) ? null : vendorName,
-            PlaceName = string.IsNullOrWhiteSpace(placeName) ? null : placeName,
-            TerritoryId = hasLocation ? best.territory : 0u,
-            MapX = hasLocation ? best.Item3.x : 0f,
-            MapY = hasLocation ? best.Item3.y : 0f,
-            // 舊端點沒有商店名這個東西；tooltip 那邊會自動略過整行。
-            ShopName = null,
-            // 舊端點的地圖座標是 ItemVendorLocation 那邊算好才送過來的，
-            // 所以「有位置」就等於「座標算得出來」。
-            MapCoordinatesKnown = hasLocation,
-            HasWorldPosition = hasWorld,
-            WorldX = worldX,
-            WorldZ = worldZ,
             AlsoOnMarket = onMarket,
         };
     }

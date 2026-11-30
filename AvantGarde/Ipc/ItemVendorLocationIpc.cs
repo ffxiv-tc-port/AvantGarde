@@ -105,8 +105,7 @@ public static class ItemVendorLocationIpc
     /// </param>
     /// <returns>
     /// <see langword="true"/> ＝ ItemVendorLocation 回答了（即使答案是「沒有」）；
-    /// <see langword="false"/> ＝ <b>這支端點不能用</b>（沒裝／舊版沒有它／呼叫出錯），
-    /// 呼叫端應該落回 <see cref="TryGetSource"/>。
+    /// <see langword="false"/> ＝ <b>這支端點不能用</b>（沒裝／舊版沒有它／呼叫出錯），列上顯示「?」。
     /// </returns>
     /// <remarks>
     /// 🔑 這兩件事一定要分得開。把「端點不存在」和「查得到但沒有商人」混成同一個回傳值，
@@ -134,13 +133,11 @@ public static class ItemVendorLocationIpc
         }
         catch (IpcNotReadyError)
         {
-            // 對方沒裝、還沒註冊，或舊版根本沒有這支端點。這是預期內的情況：
-            // 記一次、整輪不再打，讓呼叫端安靜地落回舊端點。
             if (_worldEndpointUsable is null)
             {
                 Service.PluginLog.Information(
                     "[AvantGarde] ItemVendorLocation.GetItemVendorsWorld 不可用（多半是對方版本較舊），"
-                    + "這一輪改用舊的 GetItemVendors 端點。");
+                    + "這一輪的取得方式顯示「?」。");
             }
 
             _worldEndpointUsable = false;
@@ -148,11 +145,10 @@ public static class ItemVendorLocationIpc
         }
         catch (Exception e)
         {
-            // 型別對不上、對方實作擲例外之類的意外。一樣落回舊端點，但這個要看得見。
             if (_worldEndpointUsable is null)
             {
                 Service.PluginLog.Information(
-                    e, "[AvantGarde] 呼叫 ItemVendorLocation.GetItemVendorsWorld 失敗，這一輪改用舊端點。");
+                    e, "[AvantGarde] 呼叫 ItemVendorLocation.GetItemVendorsWorld 失敗，這一輪的取得方式顯示「?」。");
             }
 
             _worldEndpointUsable = false;
@@ -161,8 +157,7 @@ public static class ItemVendorLocationIpc
     }
 
     /// <summary>
-    /// 舊端點。<b>刻意保留</b>：使用者的 ItemVendorLocation 不一定跟得上版本，
-    /// 這是 <see cref="TryGetVendorsWorld"/> 不可用時唯一還能用的來源。
+    /// 舊端點（只回地圖座標）；物品彈出視窗的取得方式仍用它。
     /// </summary>
     /// <param name="filterNoLocation">
     /// true（預設，維持既有呼叫端的行為）＝只回有地圖位置的商人；
