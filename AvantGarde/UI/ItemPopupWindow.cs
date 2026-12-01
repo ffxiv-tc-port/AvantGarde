@@ -101,8 +101,8 @@ public static class ItemPopupWindow
             case AcquisitionSourceKind.Craftable:
                 DrawGameIcon(SourceTypeIconCrafting, GuiUtilities.IconSize);
                 ImGui.SameLine();
-                ImGui.TextWrapped(source.JobAbbreviation is not null
-                    ? "Craftable by ??.".Loc(source.JobAbbreviation)
+                ImGui.TextWrapped(source.JobName is not null
+                    ? "Craftable by ??.".Loc(source.JobName)
                     : "Craftable.".Loc());
                 break;
 

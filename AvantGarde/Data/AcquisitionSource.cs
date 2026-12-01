@@ -19,7 +19,7 @@ public readonly struct AcquisitionSourceInfo
 {
     public required AcquisitionSourceKind Kind { get; init; }
     public string? ZoneName { get; init; }
-    public string? JobAbbreviation { get; init; }
+    public string? JobName { get; init; }
     public MapLocation? Location { get; init; }
 }
 
@@ -59,7 +59,7 @@ public static class AcquisitionSource
         if (CraftableItemToCraftType.TryGetValue(itemId, out var craftTypeRow))
         {
             var job = Service.DalamudDataManager.GetExcelSheet<ClassJob>()!.GetRowOrDefault(craftTypeRow + FirstCraftingClassJobRow);
-            return new AcquisitionSourceInfo { Kind = AcquisitionSourceKind.Craftable, JobAbbreviation = job?.Abbreviation.ExtractText() };
+            return new AcquisitionSourceInfo { Kind = AcquisitionSourceKind.Craftable, JobName = job?.Name.ExtractText() is { Length: > 0 } name ? name : null };
         }
 
         return new AcquisitionSourceInfo { Kind = AcquisitionSourceKind.Unknown };
