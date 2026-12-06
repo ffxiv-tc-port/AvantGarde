@@ -17,6 +17,11 @@
     <ItemGroup>
         <Content Include="LanguageChineseTraditional.ini" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="Data\FashionSheet-snapshot-20261206.csv" LogicalName="AvantGarde.Data.FashionSheet-snapshot-20261206.csv" />
+        <EmbeddedResource Include="Data\FashionReport-gacha-20261206.csv" LogicalName="AvantGarde.Data.FashionReport-gacha-20261206.csv" />
+        <EmbeddedResource Include="..\THIRD_PARTY_NOTICES.md" LogicalName="AvantGarde.THIRD_PARTY_NOTICES.md" />
+    </ItemGroup>
     <Target Name="PersistBuildNumber" AfterTargets="Build">
         <WriteLinesToFile File="$(BuildNumberFile)" Lines="$(BuildNumber)" Overwrite="true" />
     </Target>

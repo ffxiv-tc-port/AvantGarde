@@ -14,12 +14,16 @@
   無人島等），並可直接試穿或搜尋物品。
 - 透過 ItemVendorLocation IPC 顯示販售 NPC 所在位置，點擊可在地圖上標記。
 
-資料來源為社群協作蒐集，各提示分類對應的裝備清單持續由玩家回報更新。
+各提示分類對應的裝備清單內建在插件裡（執行期不連線下載）：上游 AvantGarde 社群資料庫
+（Google 試算表，上游已於 2026-08 停用）2026-12-06 的快照，再以 FFXIVGachaSpreadsheet
+的 `FashionReport.json`（MIT）補齊；出處與授權見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+清單是空的分類＝兩份資料都還沒有紀錄。
 
 ## 台服版的修改
 
 - 新增已擁有綠底標示、列上的取得來源與「前往」按鈕（透過 Lifestream）、點擊商人在地圖上標記。
 - 新增設定視窗（前往商人時要不要飛）。
+- 分類清單改為內建資料，不再每次載入時下載 Google 試算表；並用 FFXIVGachaSpreadsheet 的資料補齊上游試算表缺的分類。
 - 介面繁體中文化（用台服官方的「時尚品鑑」）。
 
 ## 安裝
