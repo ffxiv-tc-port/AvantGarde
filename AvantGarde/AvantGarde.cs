@@ -3,6 +3,7 @@ using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
+using AvantGarde.Data;
 using AvantGarde.UI;
 
 namespace AvantGarde
@@ -30,6 +31,10 @@ namespace AvantGarde
                 + $"前往商人時允許飛行={Service.Config.FlyToVendor}。");
 
             Localization.Init(pluginInterface.AssemblyLocation.DirectoryName);
+
+            // 必須在掛上 UiBuilder.Draw 之前：建好之後繪製執行緒只讀，不會有兩邊同時建。
+            OwnershipChecker.WarmUp();
+            AcquisitionSource.WarmUp();
 
             _configWindow = new ConfigWindow();
             _windowSystem.AddWindow(_configWindow);

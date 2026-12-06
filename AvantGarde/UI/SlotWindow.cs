@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -22,6 +23,11 @@ public class SlotWindow
     private ItemSlot _slot;
     private Vector2 _position = new();
     private bool _isOpen = false;
+
+    // 投影臺要等 InventoryTools 掃過才會變，再加一秒延遲看不出差別，換到的是繪製迴圈不碰背包與 IPC。
+    private const long OwnedRefreshIntervalMs = 1000;
+    private HashSet<uint> _owned = [];
+    private long _ownedRefreshAtMs;
 
     public SlotWindow()
     {
@@ -51,22 +57,42 @@ public class SlotWindow
             // 🔴 取得方式的跨外掛查詢只發生在這裡（＝使用者點了槽位按鈕的那一下），
             //    繪製迴圈只讀快取。放進 Draw() 會變成每一列每一幀一次 IPC。
             AcquisitionHints.Prefetch(_itemsFiltered);
+            RefreshOwned();
         }
+    }
+
+    private void RefreshOwned()
+    {
+        // 先排下一次：就算這次擲例外，也只會每秒重試一次，不會每幀洗 log。
+        _ownedRefreshAtMs = Environment.TickCount64 + OwnedRefreshIntervalMs;
+        _owned = OwnershipChecker.ComputeOwned(_itemsFiltered);
     }
 
     public unsafe void Draw()
     {
         if (!_isOpen) { return; }
 
+        if (Environment.TickCount64 >= _ownedRefreshAtMs)
+            RefreshOwned();
+
         ImGui.SetNextWindowSize(GuiUtilities.SlotWindowSize);
         ImGui.SetNextWindowPos(_position);
 
-        if (!ImGui.Begin($"##avantgarde-item-display-{_slot}", WindowFlags))
+        // Begin 之後不論怎麼離開（含列內擲例外）都要配一個 End，否則同幀後面的 ImGui 呼叫會落在這個視窗裡。
+        var visible = ImGui.Begin($"##avantgarde-item-display-{_slot}", WindowFlags);
+        try
+        {
+            if (visible)
+                DrawContents();
+        }
+        finally
         {
             ImGui.End();
-            return;
         }
+    }
 
+    private void DrawContents()
+    {
         ImGui.Text($"Avant-Garde: {_slot.GetDescription()}");
 
         // 標題列右端的齒輪＝設定的第二個入口（第一個是插件安裝器裡的齒輪）。
@@ -94,19 +120,15 @@ public class SlotWindow
                 ImGui.TextWrapped("If you wish to help, see the github page for more information.".Loc());
             }
 
-            ImGui.End();
             return;
         }
 
-        ImGuiClip.ClippedDraw(_itemsFiltered, item => DrawItem(item, showIDs: false, canInteract: true), GuiUtilities.IconSize.Y + ImGui.GetStyle().ItemSpacing.Y);
-
-        ImGui.End();
+        var owned = _owned;
+        ImGuiClip.ClippedDraw(_itemsFiltered, item => DrawItem(item, owned.Contains(item.RowId), showIDs: false, canInteract: true), GuiUtilities.IconSize.Y + ImGui.GetStyle().ItemSpacing.Y);
     }
 
-    public static void DrawItem(Item item, bool showIDs, bool canInteract)
+    public static void DrawItem(Item item, bool isOwned, bool showIDs, bool canInteract)
     {
-        var isOwned = OwnershipChecker.IsOwned(item.RowId);
-
         // 已經有的裝備不需要「去哪裡拿」，所以只有判定為「沒有」的才查快取。
         var hint = isOwned ? default : AcquisitionHints.Get(item);
 
@@ -117,7 +139,7 @@ public class SlotWindow
         if (canInteract)
         {
             if (ImGui.Selectable($"##avantgarde-popup-select-{item.RowId}", isOwned, ImGuiSelectableFlags.None, new Vector2(GuiUtilities.SlotWindowSize.X, GuiUtilities.IconSize.Y))
-                && (ImGui.IsMouseReleased(ImGuiMouseButton.Left) || ImGui.IsMouseReleased(ImGuiMouseButton.Right)))
+                && ImGui.IsMouseReleased(ImGuiMouseButton.Left))
             {
                 ImGui.OpenPopup($"##avantgarde-item-popup-{item.RowId}");
             }

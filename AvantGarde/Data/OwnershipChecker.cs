@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using Lumina.Excel.Sheets;
 
 using AvantGarde.Ipc;
 
@@ -28,21 +30,42 @@ public static unsafe class OwnershipChecker
 
     private static Dictionary<uint, uint>? _armoireItemToCabinetRow;
 
+    // 收藏櫃查詢擲過一次就整個 session 不再查（特徵碼解不到是永久的），那部分降級成「不標示」。
+    private static bool _armoireDisabled;
+
     private static Dictionary<uint, uint> ArmoireItemToCabinetRow => _armoireItemToCabinetRow ??=
         Service.DalamudDataManager.GetExcelSheet<CabinetSheetRow>()!
             .Where(row => row.Item.RowId != 0)
             .GroupBy(row => row.Item.RowId)
             .ToDictionary(g => g.Key, g => g.First().RowId);
 
-    public static bool IsOwned(uint itemId)
+    /// <summary>在載入執行緒先建好查表，免得第一次開清單時在繪製執行緒建。</summary>
+    public static void WarmUp() => _ = ArmoireItemToCabinetRow;
+
+    /// <summary>
+    /// 一次算出清單裡已持有的道具；繪製迴圈只讀回傳的集合，不逐列逐幀查。
+    /// </summary>
+    public static HashSet<uint> ComputeOwned(IReadOnlyList<Item> items)
     {
-        return IsInPersonalStorage(itemId) || IsInArmoire(itemId) || AllaganToolsIpc.IsInGlamourDresser(itemId);
+        var owned = new HashSet<uint>();
+        if (items.Count == 0) return owned;
+
+        var personal = CollectPersonalStorage();
+        foreach (var item in items)
+        {
+            var itemId = item.RowId;
+            if (personal.Contains(itemId) || IsInArmoire(itemId) || AllaganToolsIpc.IsInGlamourDresser(itemId))
+                owned.Add(itemId);
+        }
+
+        return owned;
     }
 
-    private static bool IsInPersonalStorage(uint itemId)
+    private static HashSet<uint> CollectPersonalStorage()
     {
+        var ids = new HashSet<uint>();
         var inventoryManager = InventoryManager.Instance();
-        if (inventoryManager == null) return false;
+        if (inventoryManager == null) return ids;
 
         foreach (var containerType in PersonalStorageContainers)
         {
@@ -51,21 +74,33 @@ public static unsafe class OwnershipChecker
 
             for (var i = 0; i < container->Size; i++)
             {
-                if (container->Items[i].ItemId == itemId)
-                    return true;
+                var itemId = container->Items[i].ItemId;
+                if (itemId != 0)
+                    ids.Add(itemId);
             }
         }
 
-        return false;
+        return ids;
     }
 
     private static bool IsInArmoire(uint itemId)
     {
+        if (_armoireDisabled) return false;
         if (!ArmoireItemToCabinetRow.TryGetValue(itemId, out var cabinetRow)) return false;
 
         var uiState = UIState.Instance();
         if (uiState == null || !uiState->Cabinet.IsCabinetLoaded()) return false;
 
-        return uiState->Cabinet.IsItemInCabinet((int)cabinetRow);
+        try
+        {
+            return uiState->Cabinet.IsItemInCabinet((int)cabinetRow);
+        }
+        catch (Exception e)
+        {
+            _armoireDisabled = true;
+            Service.PluginLog.Information(
+                e, "[AvantGarde] 收藏櫃查詢失敗，本次載入期間收藏櫃裡的裝備不會標成已擁有。");
+            return false;
+        }
     }
 }

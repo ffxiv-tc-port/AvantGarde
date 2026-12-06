@@ -71,7 +71,8 @@ public static class ItemPopupWindow
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip($"https://garlandtools.org/db/#item/{item.RowId}");
 
-        if (ItemVendorLocationIpc.IsAvailable && ImGui.Selectable("Show in Item Vendor Location".Loc()))
+        // 用開清單那一下的快照，不在彈出視窗開著時每幀掃插件清單。
+        if (AcquisitionHints.IvlAvailable && ImGui.Selectable("Show in Item Vendor Location".Loc()))
             ItemVendorLocationIpc.OpenResults(item.RowId);
 
         // Not yet resolved by DrawAcquisitionSource (no known vendor/achievement/quest source

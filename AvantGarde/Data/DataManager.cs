@@ -48,7 +48,7 @@ public class DataManager
 
 #pragma warning disable CS4014
         PopulateData();
-#pragma warning restore CS4041
+#pragma warning restore CS4014
     }
 
     public async Task PopulateData()

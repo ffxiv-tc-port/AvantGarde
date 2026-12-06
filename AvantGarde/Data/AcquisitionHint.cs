@@ -58,6 +58,9 @@ public readonly struct AcquisitionHint
     /// <summary>目標區域的 <c>TerritoryType</c> 列號；0 代表 IVL 認得這件道具但不知道商人在哪。</summary>
     public uint TerritoryId { get; init; }
 
+    /// <summary>商人所在的 <c>Map</c> 列號（一個區域有多張圖時不一定是區域預設圖）；0＝對方沒給。</summary>
+    public uint MapId { get; init; }
+
     /// <summary>ItemVendorLocation 回報的原始<b>地圖</b>座標，只拿來顯示給使用者核對。</summary>
     public float MapX { get; init; }
 
@@ -118,6 +121,7 @@ public static class AcquisitionHints
     {
         _ivlAvailable = ItemVendorLocationIpc.IsAvailable;
         _lifestreamAvailable = LifestreamIpc.IsAvailable;
+        AcquisitionSource.ClearCache();
 
         // ⚠️ 必須每輪重探：使用者可能在兩次開窗之間更新或重載 ItemVendorLocation，
         //    沿用上一輪的結論會讓新端點永遠不被採用，而且完全看不出原因。
@@ -171,6 +175,10 @@ public static class AcquisitionHints
             : new AcquisitionHint { Kind = AcquisitionHintKind.Unknown };
     }
 
+    /// <summary>彈出視窗用：拿列上同一筆，兩處才會顯示同一個商人。沒查過（或問不到）回 false。</summary>
+    public static bool TryGetCached(uint itemId, out AcquisitionHint hint)
+        => Cache.TryGetValue(itemId, out hint);
+
     /// <returns><see langword="null"/>＝ItemVendorLocation 問不到（端點不在、型別對不上或擲例外）。</returns>
     private static AcquisitionHint? Resolve(Item item)
     {
@@ -216,6 +224,7 @@ public static class AcquisitionHints
             PlaceName = string.IsNullOrWhiteSpace(placeName) ? null : placeName,
             ShopName = string.IsNullOrWhiteSpace(best.ShopName) ? null : best.ShopName,
             TerritoryId = hasLocation ? best.TerritoryTypeId : 0u,
+            MapId = hasLocation ? best.MapId : 0u,
             MapX = best.MapX,
             MapY = best.MapY,
             MapCoordinatesKnown = hasLocation && best.MapCoordinatesKnown,

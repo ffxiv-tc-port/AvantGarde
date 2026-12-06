@@ -24,6 +24,9 @@ public unsafe class MainWindow
     private int lastDrawFrame = -2;
     private bool skipLogged;
 
+    // 提示字串對不到 FashionCheckThemeCategory 任何一列＝清單必空；每種字串只記一次。
+    private static readonly HashSet<string> UnmatchedCategoryLogged = [];
+
     public void Draw(AtkUnitBase* addon)
     {
         var frame = ImGui.GetFrameCount();
@@ -37,12 +40,21 @@ public unsafe class MainWindow
         ImGui.SetNextWindowSize(windowSize);
         ImGuiHelpers.SetNextWindowPosRelativeMainViewport(windowPos);
 
-        if (!ImGui.Begin("Avant-Garde", WindowFlags))
+        // Begin 之後不論怎麼離開（含列內擲例外）都要配一個 End，否則同幀後面的 ImGui 呼叫會落在這個視窗裡。
+        var visible = ImGui.Begin("Avant-Garde", WindowFlags);
+        try
+        {
+            if (visible)
+                this.DrawSlots(addon);
+        }
+        finally
         {
             ImGui.End();
-            return;
         }
+    }
 
+    private void DrawSlots(AtkUnitBase* addon)
+    {
         foreach (var slot in Enum.GetValues<ItemSlot>())
         {
             var slotCategory = "";
@@ -100,13 +112,11 @@ public unsafe class MainWindow
                 }
                 catch (Exception e) when (e is ArgumentNullException || e is NullReferenceException)
                 {
-                    Service.PluginLog.Error(e, $"Exception {e.GetType} while updating hint window with category: {slotCategory} for slot: {slot}");
+                    Service.PluginLog.Error(e, $"Exception {e.GetType().Name} while updating hint window with category: {slotCategory} for slot: {slot}");
                 }
             }
         }
         SlotWindow.Draw();
-
-        ImGui.End();
     }
 
     private void LogSkipOnce(ItemSlot slot, string reason)
@@ -130,11 +140,25 @@ public unsafe class MainWindow
         return position;
     }
 
+    /// <returns>對不到任何列時回 0（CategoryData 沒有第 0 列 ⇒ 清單為空）。</returns>
     private static uint GetCategoryID(string category)
     {
         var themeCategory = Service.DalamudDataManager.GetExcelSheet<FashionCheckThemeCategory>(Service.ClientState.ClientLanguage);
-        var matchingCategory = themeCategory?.FirstOrDefault(cat => cat.Name.ExtractText() == category)
-            ?? throw new NullReferenceException();
-        return matchingCategory.RowId;
+        foreach (var cat in themeCategory)
+        {
+            if (cat.Name.ExtractText() == category)
+                return cat.RowId;
+        }
+
+        // 提示字串若夾 SeString 巨集（0x02 開頭），逐字比會靜默比不到。
+        if (UnmatchedCategoryLogged.Add(category))
+        {
+            var hasMacro = category.Contains((char)0x02);
+            var printable = new string(category.Select(c => char.IsControl(c) ? '?' : c).ToArray());
+            Service.PluginLog.Information(
+                $"[FashionCheck] 提示分類對不到 FashionCheckThemeCategory：長度 {category.Length}、含巨集位元組={hasMacro}、內容「{printable}」，這一格的清單會是空的。");
+        }
+
+        return 0;
     }
 }

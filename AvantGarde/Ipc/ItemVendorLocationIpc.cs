@@ -25,16 +25,6 @@ public sealed class VendorLocationInfo
 
     public string ShopName { get; set; } = "";
 
-    /// <summary>商店資料的列號；<c>0</c> ＝ ItemVendorLocation 建表時拿不到。</summary>
-    /// <remarks>🔴 要配 <see cref="ShopSheetName"/> 才有意義——各張商店表的列號互相會撞。</remarks>
-    public uint ShopId { get; set; }
-
-    /// <summary><see cref="ShopId"/> 屬於哪一張表；拿不到時是空字串。</summary>
-    public string ShopSheetName { get; set; } = "";
-
-    /// <summary><c>GilShop</c>／<c>SpecialShop</c>／<c>GcShop</c>／<c>Achievement</c> 等等。</summary>
-    public string SourceType { get; set; } = "";
-
     /// <summary>
     /// 這個商人有沒有已知的位置。
     /// </summary>
@@ -157,13 +147,9 @@ public static class ItemVendorLocationIpc
     }
 
     /// <summary>
-    /// 舊端點（只回地圖座標）；物品彈出視窗的取得方式仍用它。
+    /// 舊端點（只回地圖座標、只回有位置的商人）；只在新端點不可用時給物品彈出視窗當退路。
     /// </summary>
-    /// <param name="filterNoLocation">
-    /// true（預設，維持既有呼叫端的行為）＝只回有地圖位置的商人；
-    /// false ＝連「知道是誰賣的、但不知道他站在哪」的也回來，那種項目的 territory 與座標是 0。
-    /// </param>
-    public static bool TryGetSource(uint itemId, out HashSet<(uint npcId, uint territory, (float x, float y))> vendors, bool filterNoLocation = true)
+    public static bool TryGetSource(uint itemId, out HashSet<(uint npcId, uint territory, (float x, float y))> vendors)
     {
         vendors = [];
         if (!IsAvailable) return false;
@@ -171,7 +157,7 @@ public static class ItemVendorLocationIpc
         try
         {
             EnsureSubscribed();
-            var result = _getItemVendors?.InvokeFunc(itemId, filterNoLocation);
+            var result = _getItemVendors?.InvokeFunc(itemId, true);
             if (result is null) return false;
 
             vendors = result;
