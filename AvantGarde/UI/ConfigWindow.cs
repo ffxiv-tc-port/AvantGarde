@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 
@@ -22,13 +23,22 @@ public sealed class ConfigWindow : Window
     public ConfigWindow()
         : base("Avant-Garde Settings".Loc() + "###avantgarde-config")
     {
+        this.SizeCondition = ImGuiCond.FirstUseEver;
+    }
+
+    // 尺寸以字級為準；Window 套用 Size／SizeConstraints 時會再乘一次 GlobalScale，所以先除掉。
+    // 建構子裡沒有 ImGui context，只能在這裡算。
+    public override void PreDraw()
+    {
+        base.PreDraw();
+
+        var unit = ImGui.GetFontSize() / 16f / ImGuiHelpers.GlobalScale;
         this.SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(380f, 160f),
-            MaximumSize = new Vector2(900f, 600f),
+            MinimumSize = new Vector2(380f, 160f) * unit,
+            MaximumSize = new Vector2(900f, 600f) * unit,
         };
-        this.Size = new Vector2(420f, 190f);
-        this.SizeCondition = ImGuiCond.FirstUseEver;
+        this.Size = new Vector2(420f, 190f) * unit;
     }
 
     public override void Draw()
