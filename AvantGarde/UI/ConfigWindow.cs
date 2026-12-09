@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
@@ -51,13 +52,7 @@ public sealed class ConfigWindow : Window
             config.FlyToVendor = fly;
             config.Save();
         }
-
-        ImGui.Spacing();
-        using (ImRaii.PushIndent())
-        using (ImRaii.PushColor(ImGuiCol.Text, new Vector4(0.60f, 0.60f, 0.60f, 1f)))
-        {
-            ImGui.TextWrapped("Turn this off to always travel on foot. Lifestream already falls back to a ground route by itself where flying is not unlocked, so leaving this on is safe.".Loc());
-        }
+        ImGuiComponents.HelpMarker("Turn this off to always travel on foot. Lifestream already falls back to a ground route by itself where flying is not unlocked, so leaving this on is safe.".Loc());
 
         ImGui.Spacing();
         ImGui.Separator();
