@@ -40,9 +40,9 @@ internal static class ItemSlotEx
     {
         return slot switch
         {
-            ItemSlot.RightRing => "Right Ring",
-            ItemSlot.LeftRing => "Left Ring",
-            _ => slot.ToString()
+            ItemSlot.RightRing => "Right Ring".Loc(),
+            ItemSlot.LeftRing => "Left Ring".Loc(),
+            _ => slot.ToString().Loc()
         };
     }
 }
